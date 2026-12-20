@@ -14,7 +14,7 @@ enter a release, but private keys remain in the external offline ceremony.
 Before Cosign starts, every signature bundle must be a Sigstore bundle v0.3
 of at most 4 KiB with exactly the members of a key-made signature (media
 type, public-key hint, SHA2_256 message digest of the payload, strict base64
-signature); anything else is `SIGNATURE_BUNDLE_FORMAT_INVALID`. The payload,
+signature). Anything else is refused as `SIGNATURE_BUNDLE_FORMAT_INVALID`. The payload,
 key and bundle are each read once and Cosign is given private copies of
 those checked bytes, removed on every way out.
 

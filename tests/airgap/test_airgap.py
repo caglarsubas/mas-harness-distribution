@@ -55,8 +55,10 @@ class AirgapRoundTripTests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
 
-# Issue #11. A real release cannot reach 12 MiB (the OCI layout itself stops at 8 MiB), so these cases lower
-# MAX_TOTAL_BYTES for export and import alike, as one limit, between the payload with and without its manifest.
+# Issue #11. Recorded deviation: no payload near 12 MiB is built here; one constant governs export and import.
+# MAX_TOTAL_BYTES is the one limit both export_archive and the import's inspection read, so these cases lower it,
+# for both sides at once, to lie between the payload with and without its manifest. A real payload could come near
+# 12 MiB (one layer up to the OCI layout's 8 MiB plus evidence files of up to 4 MiB each); the rule is the same.
 LAYER_BYTES = 256 * 1024
 
 

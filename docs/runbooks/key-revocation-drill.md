@@ -42,7 +42,7 @@ verify) or `tenant_trust` (promotion, where it is the promoting organization's c
 | The tenant's record of a used key lacks the role it was used in, or does not cover the release's `verificationTime`. | `TRUST_KEY_OR_ROLE_NOT_ADMITTED`, `TRUST_KEY_OUTSIDE_VALIDITY` |
 | The tenant's set revokes either key, whatever `effectiveAt` and the release's `verificationTime`. | `TRUST_KEY_REVOKED_BY_TENANT` |
 | The embedded set's `sequence` is above the tenant's. | `TRUST_SEQUENCE_AHEAD` |
-| The `--tenant-trust` path lies inside the release folder (or, at promotion, the bundle folder). | `TRUST_SET_INSIDE_RELEASE` |
+| Verify command and promotion only (import has no such check): the tenant set's path lies inside the release folder (or, at promotion, the bundle folder). | `TRUST_SET_INSIDE_RELEASE` |
 
 The signer chooses `verificationTime`, so no date can prove that a signature is older than a revocation. The price:
 older good releases signed or approved with a revoked key cannot be imported, verified by the command or promoted

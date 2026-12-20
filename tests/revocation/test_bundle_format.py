@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -86,7 +87,7 @@ def inputs(root: Path, bundle: bytes, payload: bytes = PAYLOAD, key: bytes = KEY
 class FormatRefusalTests(unittest.TestCase):
     """F2-F16, F20-F22, F26: refused with a recorder in place of the process start, which counts zero starts."""
 
-    def assert_refused(self, bundle: bytes, code: str = FORMAT, *, payload_sha256: str | None = None, public_key_sha256: str | None = None, link: bool = False) -> None:
+    def assert_refused(self, bundle: bytes, code: str = FORMAT, *, payload_sha256: str | None = None, public_key_sha256: str | None = None, link: bool = False) -> SigningError:
         recorder = StartRecorder()
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(signing.subprocess, "run", recorder):
             payload, key, bundle_path = inputs(Path(directory), bundle)
@@ -96,6 +97,7 @@ class FormatRefusalTests(unittest.TestCase):
                 signing.verify_blob(payload, key, bundle_path, payload_sha256=payload_sha256 or helpers.sha(PAYLOAD), public_key_sha256=public_key_sha256 or helpers.sha(KEY))
         self.assertEqual(str(caught.exception), code)
         self.assertEqual(recorder.starts, 0)
+        return caught.exception
 
     def test_f02_old_format_with_a_public_key_in_its_certificate_field(self) -> None:
         self.assert_refused(OLD_FORMAT)
@@ -145,7 +147,18 @@ class FormatRefusalTests(unittest.TestCase):
         self.assert_refused(as_bytes(well_formed()) + b"\nx")
 
     def test_f16_very_deep_nesting(self) -> None:
-        self.assert_refused(b"[" * 2000 + b"]" * 2000)
+        """Within the 4 KiB cap the deepest nesting (2000 levels here) still decodes, to a list; it is refused by the
+        shape test after the decode, not by the decode's RecursionError branch (that branch: the next test)."""
+        deep = b"[" * 2000 + b"]" * 2000
+        self.assertIsInstance(decode(deep, require_canonical=False), list)
+        refusal = self.assert_refused(deep)
+        self.assertIsNone(refusal.__cause__)
+
+    def test_f16_recursion_error_in_the_decode_is_a_format_refusal(self) -> None:
+        """The decode's RecursionError branch, reached by a decode that raises it: refused, and no start."""
+        with mock.patch.object(signing, "decode", side_effect=RecursionError):
+            refusal = self.assert_refused(as_bytes(well_formed()))
+        self.assertIsInstance(refusal.__cause__, RecursionError)
 
     def test_f20_line_break_inside_the_signature(self) -> None:
         self.assert_refused(changed(lambda value: value["messageSignature"].update(signature=SIGNATURE[:40] + "\n" + SIGNATURE[40:])))
@@ -178,8 +191,23 @@ class FormatRefusalTests(unittest.TestCase):
         self.assertEqual(recorder.bundles, [as_bytes(well_formed())])
 
 
+class CopyRecorder(StartRecorder):
+    """Also records, at the process start, the folder Cosign reads from, its mode, and the paths and bytes it is given."""
+
+    def __init__(self, returncode: int = 0) -> None:
+        super().__init__(returncode=returncode)
+        self.seen: list[tuple[Path, int, list[Path], list[bytes]]] = []
+
+    def __call__(self, command: list[str], *args: Any, **kwargs: Any) -> Any:
+        named = [Path(command[command.index("--key") + 1]), Path(command[command.index("--bundle") + 1]), Path(command[-1])]
+        folder = named[0].parent
+        self.seen.append((folder, stat.S_IMODE(folder.stat().st_mode), named, [path.read_bytes() for path in named]))
+        return super().__call__(command, *args, **kwargs)
+
+
 class TemporaryFolderTests(unittest.TestCase):
-    """F25: the private folder Cosign reads from is gone after a success, a refusal and a Cosign failure."""
+    """F25: the private folder Cosign reads from is 0700, holds the copies Cosign is given (never the originals), and
+    is gone after a success, a refusal and a Cosign failure; a refusal leaves nothing behind."""
 
     def test_f25_temporary_folder_is_removed_on_every_way_out(self) -> None:
         real_mkdtemp = tempfile.mkdtemp
@@ -195,7 +223,9 @@ class TemporaryFolderTests(unittest.TestCase):
 
             with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
                 payload, key, bundle_path = inputs(Path(directory), bundle)
-                with mock.patch.object(signing, "verify_cosign_binary"), mock.patch.object(signing.subprocess, "run", StartRecorder(returncode=returncode)), mock.patch.object(signing.tempfile, "mkdtemp", recording_mkdtemp):
+                temporary_before = set(Path(tempfile.gettempdir()).iterdir())
+                recorder = CopyRecorder(returncode=returncode)
+                with mock.patch.object(signing, "verify_cosign_binary"), mock.patch.object(signing.subprocess, "run", recorder), mock.patch.object(signing.tempfile, "mkdtemp", recording_mkdtemp):
                     try:
                         signing.verify_blob(payload, key, bundle_path, payload_sha256=helpers.sha(PAYLOAD), public_key_sha256=helpers.sha(KEY))
                         observed = None
@@ -204,6 +234,17 @@ class TemporaryFolderTests(unittest.TestCase):
                 self.assertEqual(observed, code)
                 self.assertEqual(len(folders), created)
                 self.assertFalse(any(folder.exists() for folder in folders))
+                self.assertEqual(set(Path(tempfile.gettempdir()).iterdir()), temporary_before)
+                self.assertEqual(sorted(entry.name for entry in Path(directory).iterdir()), sorted(path.name for path in (payload, key, bundle_path)))
+                if created:
+                    [(folder, mode, named, contents)] = recorder.seen
+                    self.assertEqual(folder, folders[0])
+                    self.assertEqual(mode, 0o700)
+                    self.assertTrue(all(path.parent == folder for path in named))
+                    self.assertFalse({path.resolve() for path in named} & {path.resolve() for path in (key, bundle_path, payload)})
+                    self.assertEqual(contents, [KEY, bundle, PAYLOAD])
+                else:
+                    self.assertEqual(recorder.seen, [])
 
 
 def signature_pairs(signed: Path) -> list[tuple[Path, Path]]:
