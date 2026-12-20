@@ -9,7 +9,7 @@ from unittest import mock
 from planeon_distribution import airgap
 from planeon_distribution.airgap import AirgapError, export_archive, import_archive
 from planeon_distribution.canonical import decode
-from tests.airgap.helpers import evidence_map, large_release, released_fixture, tenant_trust
+from tests.airgap.helpers import boundary_releases, evidence_map, measured_total, released_fixture, tenant_trust
 from tests.signing.helpers import NOW
 
 
@@ -55,12 +55,7 @@ class AirgapRoundTripTests(unittest.TestCase):
             self.assertFalse(destination.exists())
 
 
-# Issue #11. Recorded deviation: no payload near 12 MiB is built here; one constant governs export and import.
-# MAX_TOTAL_BYTES is the one limit both export_archive and the import's inspection read, so these cases lower it,
-# for both sides at once, to lie between the payload with and without its manifest. A real payload could come near
-# 12 MiB (each OCI blob is at most 1 MiB and the OCI layout at most 8 MiB, plus evidence files of up to 4 MiB each);
-# the rule is the same.
-LAYER_BYTES = 256 * 1024
+LIMIT = airgap.MAX_TOTAL_BYTES
 
 
 def _manifest_of(archive: Path) -> tuple[int, int]:
@@ -70,44 +65,81 @@ def _manifest_of(archive: Path) -> tuple[int, int]:
     return sum(entry["size"] for entry in decode(data)["entries"]), len(data)
 
 
-class ExportTotalTests(unittest.TestCase):
-    def test_payload_under_the_total_only_without_its_manifest_is_refused_at_export(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / "first"
-            root.mkdir()
-            released, evidence, _ = large_release(root, 1, LAYER_BYTES)
-            measured = root / "measured.tar"
-            export_archive(released, evidence, measured, NOW)
-            files, manifest = _manifest_of(measured)
-            limit = files + manifest // 2
-            destination = root / "transfer.tar"
-            with mock.patch.object(airgap, "MAX_TOTAL_BYTES", limit):
-                self.assertLessEqual(files, airgap.MAX_TOTAL_BYTES)
-                with self.assertRaisesRegex(AirgapError, "ARCHIVE_LIMIT_EXCEEDED"):
-                    export_archive(released, evidence, destination, NOW)
-            self.assertFalse(destination.exists())
-            self.assertEqual([path.name for path in root.iterdir() if path.name.startswith(".planeon-")], [])
+def _listing(folder: Path) -> list[str]:
+    return sorted(path.name for path in folder.iterdir())
 
-    def test_the_same_payload_one_manifest_smaller_exports_and_imports(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            first = Path(directory) / "first"
-            first.mkdir()
-            released, evidence, _ = large_release(first, 1, LAYER_BYTES)
-            measured = first / "measured.tar"
-            export_archive(released, evidence, measured, NOW)
-            files, manifest = _manifest_of(measured)
-            limit = files + manifest // 2
-            second = Path(directory) / "second"
-            second.mkdir()
-            smaller, smaller_evidence, tenant = large_release(second, 1, LAYER_BYTES - manifest)
-            archive = second / "transfer.tar"
-            with mock.patch.object(airgap, "MAX_TOTAL_BYTES", limit):
-                exported = export_archive(smaller, smaller_evidence, archive, NOW)
-                smaller_files, smaller_manifest = _manifest_of(archive)
-                self.assertLessEqual(smaller_files + smaller_manifest, airgap.MAX_TOTAL_BYTES)
-                receipt = import_archive(archive, exported["archiveDigest"], second / "imported", NOW, tenant_trust=tenant)
-            self.assertEqual(receipt["state"], "VERIFIED_IMPORT")
 
+class ExportBoundaryTests(unittest.TestCase):
+    """Issue 11 at the boundary itself, on real signed releases with the repository's own limit: one whose export
+    counts exactly MAX_TOTAL_BYTES of members (transfer-manifest.json included) and one a single byte over."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.directory.name)
+        releases = boundary_releases(cls.root / "fixtures", (LIMIT, LIMIT + 1))
+        cls.exact, cls.over = releases[LIMIT], releases[LIMIT + 1]
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.directory.cleanup()
+
+    def folder(self, name: str) -> Path:
+        path = self.root / name
+        path.mkdir()
+        return path
+
+    def test_export_and_import_at_exactly_the_limit(self) -> None:
+        released, evidence, tenant = self.exact
+        parent = self.folder("exact")
+        archive = parent / "transfer.tar"
+        exported = export_archive(released, evidence, archive, NOW)
+        files, manifest = _manifest_of(archive)
+        self.assertEqual(files + manifest, LIMIT)
+        self.assertLessEqual(archive.stat().st_size, airgap.MAX_ARCHIVE_BYTES)
+        receipt = import_archive(archive, exported["archiveDigest"], parent / "imported", NOW, tenant_trust=tenant)
+        self.assertEqual(receipt["state"], "VERIFIED_IMPORT")
+
+    def test_export_one_byte_over_is_refused_and_leaves_nothing(self) -> None:
+        released, evidence, _ = self.over
+        self.assertEqual(measured_total(released, evidence, self.folder("over-measured")), LIMIT + 1)
+        parent = self.folder("over-export")
+        destination = parent / "transfer.tar"
+        with self.assertRaises(AirgapError) as caught:
+            export_archive(released, evidence, destination, NOW)
+        self.assertEqual(str(caught.exception), "ARCHIVE_LIMIT_EXCEEDED")
+        self.assertFalse(destination.exists())
+        self.assertEqual(_listing(parent), [])
+
+    def test_import_one_byte_over_is_refused_and_leaves_nothing(self) -> None:
+        released, evidence, tenant = self.over
+        archive = self.folder("over-archive") / "transfer.tar"
+        with mock.patch.object(airgap, "MAX_TOTAL_BYTES", LIMIT + 1):
+            exported = export_archive(released, evidence, archive, NOW)
+        files, manifest = _manifest_of(archive)
+        self.assertEqual(files + manifest, LIMIT + 1)
+        parent = self.folder("over-import")
+        destination = parent / "imported"
+        with self.assertRaises(AirgapError) as caught:
+            import_archive(archive, exported["archiveDigest"], destination, NOW, tenant_trust=tenant)
+        self.assertEqual(str(caught.exception), "ARCHIVE_LIMIT_EXCEEDED")
+        self.assertFalse(destination.exists())
+        self.assertEqual(_listing(parent), [])
+
+    def test_boundary_cases_catch_off_by_one_guards(self) -> None:
+        """The limit lowered by one acts as a guard that accepts only totals below the limit (>=): it refuses the exact
+        release. The limit raised by one acts as a guard that accepts one byte over (> limit + 1): it takes the over
+        release. So the two cases above fail under either guard."""
+        exact, exact_evidence, _ = self.exact
+        over, over_evidence, _ = self.over
+        lowered = self.folder("guard-lowered") / "transfer.tar"
+        with mock.patch.object(airgap, "MAX_TOTAL_BYTES", LIMIT - 1), self.assertRaises(AirgapError) as caught:
+            export_archive(exact, exact_evidence, lowered, NOW)
+        self.assertEqual(str(caught.exception), "ARCHIVE_LIMIT_EXCEEDED")
+        raised = self.folder("guard-raised") / "transfer.tar"
+        with mock.patch.object(airgap, "MAX_TOTAL_BYTES", LIMIT + 1):
+            export_archive(over, over_evidence, raised, NOW)
+        self.assertTrue(raised.is_file())
 
 if __name__ == "__main__":
     unittest.main()
