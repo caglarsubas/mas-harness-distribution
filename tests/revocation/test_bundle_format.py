@@ -31,6 +31,7 @@ PAYLOAD = b'{"synthetic":"payload"}\n'
 KEY = b"-----BEGIN PUBLIC KEY-----\n" + base64.b64encode(bytes(range(91))) + b"\n-----END PUBLIC KEY-----\n"
 SIGNATURE = base64.b64encode(bytes(range(64))).decode("ascii")
 FORMAT = "SIGNATURE_BUNDLE_FORMAT_INVALID"
+VERIFY_PREFIX = ".planeon-verify-"
 INPUT = "SIGNATURE_INPUT_INVALID"
 
 
@@ -147,12 +148,12 @@ class FormatRefusalTests(unittest.TestCase):
         self.assert_refused(as_bytes(well_formed()) + b"\nx")
 
     def test_f16_very_deep_nesting(self) -> None:
-        """Within the 4 KiB cap the deepest nesting (2000 levels here) still decodes, to a list; it is refused by the
-        shape test after the decode, not by the decode's RecursionError branch (that branch: the next test)."""
-        deep = b"[" * 2000 + b"]" * 2000
-        self.assertIsInstance(decode(deep, require_canonical=False), list)
-        refusal = self.assert_refused(deep)
-        self.assertIsNone(refusal.__cause__)
+        """2000 levels, within the 4 KiB cap, are refused on either path, whatever the interpreter's recursion limit:
+        the decode's RecursionError branch (cause RecursionError), or, where the decode returns a list (the kit's
+        3.12.14 does), the shape test after it (no cause). The next test drives the RecursionError branch directly."""
+        refusal = self.assert_refused(b"[" * 2000 + b"]" * 2000)
+        if not isinstance(refusal.__cause__, RecursionError):
+            self.assertIsNone(refusal.__cause__)
 
     def test_f16_recursion_error_in_the_decode_is_a_format_refusal(self) -> None:
         """The decode's RecursionError branch, reached by a decode that raises it: refused, and no start."""
@@ -205,6 +206,11 @@ class CopyRecorder(StartRecorder):
         return super().__call__(command, *args, **kwargs)
 
 
+def verify_entries() -> set[Path]:
+    """The private verify folders in the temporary folder; other entries there belong to other processes."""
+    return {entry for entry in Path(tempfile.gettempdir()).iterdir() if entry.name.startswith(VERIFY_PREFIX)}
+
+
 class TemporaryFolderTests(unittest.TestCase):
     """F25: the private folder Cosign reads from is 0700, holds the copies Cosign is given (never the originals), and
     is gone after a success, a refusal and a Cosign failure; a refusal leaves nothing behind."""
@@ -217,13 +223,13 @@ class TemporaryFolderTests(unittest.TestCase):
 
             def recording_mkdtemp(*args: Any, **kwargs: Any) -> str:
                 path = real_mkdtemp(*args, **kwargs)
-                if Path(path).name.startswith(".planeon-verify-"):
+                if Path(path).name.startswith(VERIFY_PREFIX):
                     folders.append(Path(path))
                 return path
 
             with self.subTest(case=name), tempfile.TemporaryDirectory() as directory:
                 payload, key, bundle_path = inputs(Path(directory), bundle)
-                temporary_before = set(Path(tempfile.gettempdir()).iterdir())
+                verify_before = verify_entries()
                 recorder = CopyRecorder(returncode=returncode)
                 with mock.patch.object(signing, "verify_cosign_binary"), mock.patch.object(signing.subprocess, "run", recorder), mock.patch.object(signing.tempfile, "mkdtemp", recording_mkdtemp):
                     try:
@@ -234,7 +240,7 @@ class TemporaryFolderTests(unittest.TestCase):
                 self.assertEqual(observed, code)
                 self.assertEqual(len(folders), created)
                 self.assertFalse(any(folder.exists() for folder in folders))
-                self.assertEqual(set(Path(tempfile.gettempdir()).iterdir()), temporary_before)
+                self.assertEqual(verify_entries(), verify_before)
                 self.assertEqual(sorted(entry.name for entry in Path(directory).iterdir()), sorted(path.name for path in (payload, key, bundle_path)))
                 if created:
                     [(folder, mode, named, contents)] = recorder.seen

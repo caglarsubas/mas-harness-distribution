@@ -58,7 +58,8 @@ class AirgapRoundTripTests(unittest.TestCase):
 # Issue #11. Recorded deviation: no payload near 12 MiB is built here; one constant governs export and import.
 # MAX_TOTAL_BYTES is the one limit both export_archive and the import's inspection read, so these cases lower it,
 # for both sides at once, to lie between the payload with and without its manifest. A real payload could come near
-# 12 MiB (one layer up to the OCI layout's 8 MiB plus evidence files of up to 4 MiB each); the rule is the same.
+# 12 MiB (each OCI blob is at most 1 MiB and the OCI layout at most 8 MiB, plus evidence files of up to 4 MiB each);
+# the rule is the same.
 LAYER_BYTES = 256 * 1024
 
 
