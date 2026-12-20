@@ -6,7 +6,7 @@ from pathlib import Path
 
 from planeon_distribution.airgap import export_archive, import_archive
 from planeon_distribution.relocation import RelocationError, relocate
-from tests.airgap.helpers import evidence_map, released_fixture
+from tests.airgap.helpers import evidence_map, released_fixture, tenant_trust
 from tests.signing.helpers import NOW
 
 
@@ -15,7 +15,7 @@ def imported_fixture(root: Path) -> Path:
     archive = root / "transfer.tar"
     exported = export_archive(released, evidence_map(root, released), archive, NOW)
     imported = root / "imported"
-    import_archive(archive, exported["archiveDigest"], imported, NOW)
+    import_archive(archive, exported["archiveDigest"], imported, NOW, tenant_trust=tenant_trust(root))
     return imported
 
 

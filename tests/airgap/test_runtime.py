@@ -17,14 +17,9 @@ from unittest import mock
 
 from planeon_distribution import signing
 from planeon_distribution.airgap import MAX_ARCHIVE_BYTES, MAX_FILE_BYTES, AirgapError, export_archive, import_archive
-from planeon_distribution.builder import build_bundle
-from planeon_distribution.canonical import decode, encode
-from planeon_distribution.oci import MAX_FILE_BYTES as MAX_BLOB_BYTES
-from planeon_distribution.promotion import promote
-from planeon_distribution.resolver import resolve_profile
-from planeon_distribution.sbom import build_evidence, generate_spdx_bytes, load_inventory, publish_evidence
-from tests.airgap.helpers import evidence_map, released_fixture
-from tests.signing.helpers import NOW, SUPPLY, keypair, prepare, sha, trust_document, trust_key, write
+from planeon_distribution.canonical import decode
+from tests.airgap.helpers import LAYER_COUNT, evidence_map, large_release, released_fixture, tenant_trust
+from tests.signing.helpers import NOW, prepare, sha
 
 ROOT = Path(__file__).resolve().parents[2]
 # Product code plus the campaign tooling under scripts/: none of it may open a network path.
@@ -103,7 +98,7 @@ class AirgapRuntimeTests(unittest.TestCase):
             root = Path(directory)
             fixture = prepare(root)
             with mock.patch.object(signing.subprocess, "run", recording_run):
-                signing.sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], root / "signed", NOW)
+                signing.sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], root / "signed", NOW, minimum_sequence=1)
                 signing.verify_signed_release(root / "signed", NOW)
         self.assertTrue(calls)
         operations = {command[1] for command, _ in calls}
@@ -128,7 +123,7 @@ class AirgapRuntimeTests(unittest.TestCase):
             archive = root / "transfer.tar"
             exported = export_archive(released, evidence_map(root, released), archive, NOW)
             imported = root / "imported"
-            import_archive(archive, exported["archiveDigest"], imported, NOW)
+            import_archive(archive, exported["archiveDigest"], imported, NOW, tenant_trust=tenant_trust(root))
             documents = sorted(path for path in imported.rglob("*.json") if path.is_file())
             self.assertGreater(len(documents), 10)
             for path in documents:
@@ -171,114 +166,17 @@ class AirgapRuntimeTests(unittest.TestCase):
                 self.assertFalse(only_loopback_network(Path(directory) / "missing"))
 
 
-LAYER_COUNT = 5
-
-
-def large_source(root: Path) -> tuple[Path, Path, str]:
-    """The fixture layout with five extra 1 MiB layers: a valid release whose transfer archive exceeds 4 MiB."""
-    source = root / "large-layout"
-    shutil.copytree(ROOT / "fixtures/oci-layout", source, copy_function=shutil.copyfile)
-    blobs = source / "blobs/sha256"
-    index = decode((source / "index.json").read_bytes())
-    entry = index["manifests"][0]
-    old_manifest = entry["digest"].removeprefix("sha256:")
-    manifest = decode((blobs / old_manifest).read_bytes())
-    for number in range(LAYER_COUNT):
-        data = f"planeon-large-layer-{number}\n".encode().ljust(MAX_BLOB_BYTES, b"\0")
-        (blobs / sha(data).removeprefix("sha256:")).write_bytes(data)
-        manifest["layers"].append({"digest": sha(data), "mediaType": "application/vnd.oci.image.layer.v1.tar", "size": len(data)})
-    manifest_bytes = encode(manifest)
-    (blobs / old_manifest).unlink()
-    (blobs / sha(manifest_bytes).removeprefix("sha256:")).write_bytes(manifest_bytes)
-    old_image = entry["digest"]
-    entry["digest"], entry["size"] = sha(manifest_bytes), len(manifest_bytes)
-    (source / "index.json").write_bytes(encode(index))
-    profile = decode((ROOT / "fixtures/profiles/minimal-arm64.json").read_bytes())
-    for module in profile["modules"]:
-        for artifact in module["artifacts"]:
-            if artifact["digest"] == old_image:
-                artifact["digest"], artifact["size"] = entry["digest"], entry["size"]
-    payload = {key: value for key, value in profile.items() if key != "profileDigest"}
-    profile["profileDigest"] = sha(encode(payload))
-    profile_path = root / "large-profile.json"
-    profile_path.write_bytes(encode(profile))
-    return source, profile_path, old_image
-
-
-def large_release(root: Path) -> tuple[Path, dict[str, Path]]:
-    """Build, scan, sign and promote the large layout with the repository's own flow and fixture policies."""
-    source, profile, old_image = large_source(root)
-    bundle = root / "bundle"
-    build_bundle(resolve_profile(profile, source), source, bundle)
-    lock_digest = sha((bundle / "bundle.lock.json").read_bytes())
-    image = decode((bundle / "bundle.lock.json").read_bytes())
-    new_image = next(item["digest"] for item in image["components"] if item["kind"] == "image")
-    inventory = decode((SUPPLY / "component-inventory.json").read_bytes())
-    inventory["bundleLockDigest"] = lock_digest
-    for component in inventory["components"]:
-        if component["artifactDigest"] == old_image:
-            component["artifactDigest"] = new_image
-            component["custodyEvidence"]["sourceCommit"] = new_image
-            component["source"] = component["source"].replace(old_image, new_image)
-    custody = {**decode((SUPPLY / "model-custody.json").read_bytes()), "bundleLockDigest": lock_digest}
-    inventory_path, custody_path = root / "inventory.json", root / "model-custody.json"
-    write(inventory_path, inventory)
-    write(custody_path, custody)
-    publish_evidence(build_evidence(bundle / "bundle.lock.json", inventory_path, ROOT / "policies/license-policy.json", ROOT / "policies/vulnerability-policy.json", SUPPLY / "vulnerability-db.json", SUPPLY / "dispositions.json", custody_path), bundle / "supply-chain.evidence.json")
-    approval_id, approval_private, approval_public = keypair(root, "approval")
-    release_id, release_private, release_public = keypair(root, "release")
-    trust = trust_document([trust_key(approval_id, approval_public, ["RELEASE_APPROVAL"]), trust_key(release_id, release_public, ["BUNDLE_RELEASE"])])
-    write(root / "trust.json", trust)
-    approval_payload = {
-        "approvalKeyId": approval_id,
-        "authority": "release-board",
-        "authorizedReleaseKeyIds": [release_id],
-        "bundleLockDigest": lock_digest,
-        "evidenceDigest": sha((bundle / "supply-chain.evidence.json").read_bytes()),
-        "notAfter": "2026-10-01T00:00:00Z",
-        "notBefore": "2026-09-01T00:00:00Z",
-        "organizationId": "org-white-goods",
-        "profileId": image["profileId"],
-        "schemaVersion": "harness.planeon.ai/release-approval/v1alpha1",
-        "trustBundleDigest": trust["trustBundleDigest"],
-    }
-    write(root / "approval.json", {**approval_payload, "approvalDigest": sha(encode(approval_payload))})
-    signing.sign_blob(root / "approval.json", approval_private, root / "approval.sigstore.json")
-    keys = {approval_id: approval_public, release_id: release_public}
-    record = signing.sign_candidate(bundle, root / "approval.json", root / "approval.sigstore.json", root / "trust.json", keys, release_id, release_private, root / "signed", NOW)
-    releases = root / "releases"
-    releases.mkdir()
-    promote(bundle, root / "signed", releases, NOW)
-    released = releases / record["releaseDigest"].removeprefix("sha256:")
-    evidence = {
-        "license-policy.json": ROOT / "policies/license-policy.json",
-        "vulnerability-policy.json": ROOT / "policies/vulnerability-policy.json",
-        "vulnerability-db.json": SUPPLY / "vulnerability-db.json",
-        "dispositions.json": SUPPLY / "dispositions.json",
-        "model-custody.json": custody_path,
-    }
-    loaded, _, _ = load_inventory(released / "bundle/bundle.lock.json", inventory_path)
-    sboms = root / "sbom"
-    sboms.mkdir()
-    for component in loaded["components"]:
-        data = generate_spdx_bytes(component)
-        path = sboms / f"{sha(data).removeprefix('sha256:')}.spdx.json"
-        path.write_bytes(data)
-        evidence[f"sbom/{path.name}"] = path
-    return released, evidence
-
-
 class LargeTransferTests(unittest.TestCase):
     def test_release_archive_over_four_mib_exports_and_imports(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            released, evidence = large_release(root)
+            released, evidence, tenant = large_release(root)
             archive = root / "transfer.tar"
             exported = export_archive(released, evidence, archive, NOW)
             size = archive.stat().st_size
             self.assertGreater(size, MAX_FILE_BYTES)
             self.assertLessEqual(size, MAX_ARCHIVE_BYTES)
-            receipt = import_archive(archive, exported["archiveDigest"], root / "imported", NOW)
+            receipt = import_archive(archive, exported["archiveDigest"], root / "imported", NOW, tenant_trust=tenant)
             self.assertEqual(receipt["state"], "VERIFIED_IMPORT")
             self.assertEqual(len(list((root / "imported/payload/bundle/oci/blobs/sha256").iterdir())), 3 + LAYER_COUNT)
 
@@ -292,7 +190,7 @@ class LargeTransferTests(unittest.TestCase):
                 archive.addfile(info, io.BytesIO(data))
             self.assertLess(path.stat().st_size, MAX_ARCHIVE_BYTES)
             with self.assertRaisesRegex(AirgapError, "ARCHIVE_FILE_TOO_LARGE"):
-                import_archive(path, sha(path.read_bytes()), Path(directory) / "imported", NOW)
+                import_archive(path, sha(path.read_bytes()), Path(directory) / "imported", NOW, tenant_trust=Path(directory) / "tenant-trust/trust-bundle.json")
 
 
 if __name__ == "__main__":

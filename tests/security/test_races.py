@@ -100,7 +100,7 @@ class PublicationRaceTests(unittest.TestCase):
         base = self.base
         with mock.patch.object(signing, "verify_signed_release", racing(signing.verify_signed_release, lambda: destination.mkdir())):
             with self.assertRaisesRegex(signing.SigningError, "SIGNED_DESTINATION_EXISTS"):
-                signing.sign_candidate(base["bundle"], base["approvalPath"], base["approvalBundle"], base["trustPath"], base["publicKeys"], base["releaseId"], base["releasePrivate"], destination, base["now"])
+                signing.sign_candidate(base["bundle"], base["approvalPath"], base["approvalBundle"], base["trustPath"], base["publicKeys"], base["releaseId"], base["releasePrivate"], destination, base["now"], minimum_sequence=1)
         self.assertEqual(list(destination.iterdir()), [])
         no_staging_left(self, root)
 
@@ -112,7 +112,7 @@ class PublicationRaceTests(unittest.TestCase):
         target = releases / digest.removeprefix("sha256:")
         with mock.patch.object(promotion, "layout_tree_digest", racing(oci.layout_tree_digest, lambda: target.mkdir())):
             with self.assertRaisesRegex(promotion.PromotionError, "RELEASE_DESTINATION_EXISTS"):
-                promotion.promote(self.base["bundle"], self.base["signed"], releases, self.base["now"])
+                promotion.promote(self.base["bundle"], self.base["signed"], releases, self.base["now"], tenant_trust=self.base["tenantTrust"])
         self.assertEqual([path.name for path in releases.iterdir()], [target.name])
         self.assertEqual(list(target.iterdir()), [])
 
@@ -135,7 +135,7 @@ class PublicationRaceTests(unittest.TestCase):
 
         with mock.patch.object(airgap, "_verify_import", racing(airgap._verify_import, populate)):
             with self.assertRaisesRegex(airgap.AirgapError, "IMPORT_DESTINATION_EXISTS"):
-                airgap.import_archive(self.base["archive"], self.base["archiveDigest"], destination, self.base["now"])
+                airgap.import_archive(self.base["archive"], self.base["archiveDigest"], destination, self.base["now"], tenant_trust=self.base["tenantTrust"])
         self.assertEqual((destination / "owner.txt").read_bytes(), MARKER)
         self.assertEqual([path.name for path in destination.iterdir()], ["owner.txt"])
         no_staging_left(self, root)
@@ -143,7 +143,7 @@ class PublicationRaceTests(unittest.TestCase):
     def test_relocation_never_replaces_a_destination_created_during_relocation(self) -> None:
         root = self.work()
         imported = root / "imported"
-        airgap.import_archive(self.base["archive"], self.base["archiveDigest"], imported, self.base["now"])
+        airgap.import_archive(self.base["archive"], self.base["archiveDigest"], imported, self.base["now"], tenant_trust=self.base["tenantTrust"])
         destination = root / "relocated"
         with mock.patch.object(relocation, "layout_tree_digest", racing(oci.layout_tree_digest, lambda: destination.mkdir())):
             with self.assertRaisesRegex(relocation.RelocationError, "RELOCATION_DESTINATION_EXISTS"):

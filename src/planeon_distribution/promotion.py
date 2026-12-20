@@ -13,7 +13,7 @@ from typing import Any
 from .canonical import encode
 from .oci import LayoutError, layout_tree_digest, verify_layout
 from .publication import publish_directory
-from .signing import SigningError, verify_signed_release
+from .signing import SigningError, _read_verified_release, check_tenant_trust, trust_set_inside, verify_signed_release
 
 RECORD_SCHEMA = "harness.planeon.ai/released-bundle-record/v1alpha1"
 
@@ -36,7 +36,11 @@ def _regular_tree(root: Path) -> None:
             _fail("PROMOTION_SOURCE_AMBIGUOUS")
 
 
-def promote(bundle_directory: Path, signed_directory: Path, releases_root: Path, verification_time: str, *, fail_before_publish: bool = False) -> dict[str, Any]:
+def promote(bundle_directory: Path, signed_directory: Path, releases_root: Path, verification_time: str, *, tenant_trust: Path, fail_before_publish: bool = False) -> dict[str, Any]:
+    """Promote a signed release. ``tenant_trust`` is the promoting organization's current trust-bundle.json, kept
+    outside the signed directory; the release's own keys count only when that set holds them."""
+    if trust_set_inside(tenant_trust, bundle_directory, signed_directory):
+        _fail("TRUST_SET_INSIDE_RELEASE")
     _regular_tree(bundle_directory)
     _regular_tree(signed_directory)
     try:
@@ -58,7 +62,11 @@ def promote(bundle_directory: Path, signed_directory: Path, releases_root: Path,
         shutil.copytree(signed_directory, staging / "release", copy_function=shutil.copyfile)
         _regular_tree(staging / "bundle")
         _regular_tree(staging / "release")
-        verified = verify_signed_release(staging / "release", verification_time)
+        try:
+            verified, approval, embedded = _read_verified_release(staging / "release", verification_time)
+            check_tenant_trust(verified, approval, embedded, tenant_trust, verification_time)
+        except SigningError as exc:
+            raise PromotionError(str(exc)) from exc
         if verified != signed or (staging / "bundle/bundle.lock.json").read_bytes() != (staging / "release/bundle.lock.json").read_bytes():
             _fail("PROMOTION_COPY_CHANGED")
         try:

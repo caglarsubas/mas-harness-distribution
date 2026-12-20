@@ -23,6 +23,8 @@ def main() -> int:
     parser.add_argument("--private-key", required=True, type=Path)
     parser.add_argument("--destination", required=True, type=Path)
     parser.add_argument("--verification-time", required=True)
+    # The signing organization's current trust sequence, read from a record kept apart from the --trust file.
+    parser.add_argument("--minimum-sequence", required=True, type=int)
     arguments = parser.parse_args()
     keys: dict[str, Path] = {}
     for assignment in arguments.public_key:
@@ -31,7 +33,7 @@ def main() -> int:
             parser.error("--public-key must be unique KEY_ID=PATH")
         keys[key_id] = Path(path)
     try:
-        result = sign_candidate(arguments.bundle, arguments.approval, arguments.approval_bundle, arguments.trust, keys, arguments.release_key_id, arguments.private_key, arguments.destination, arguments.verification_time, password=os.environ.get("COSIGN_PASSWORD", ""))
+        result = sign_candidate(arguments.bundle, arguments.approval, arguments.approval_bundle, arguments.trust, keys, arguments.release_key_id, arguments.private_key, arguments.destination, arguments.verification_time, minimum_sequence=arguments.minimum_sequence, password=os.environ.get("COSIGN_PASSWORD", ""))
     except SigningError as exc:
         print(str(exc), file=sys.stderr)
         return 2

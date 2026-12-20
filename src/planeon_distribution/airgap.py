@@ -17,7 +17,7 @@ from .licenses import load_policy as load_license_policy
 from .model_custody import validate_manifest
 from .oci import LayoutError, layout_tree_digest, verify_layout
 from .publication import publish_directory, publish_file
-from .signing import verify_signed_release
+from .signing import _read_verified_release, check_tenant_trust
 from .vulnerabilities import load_database, load_dispositions, load_policy as load_vulnerability_policy
 
 MANIFEST_SCHEMA = "harness.planeon.ai/airgap-transfer-manifest/v1alpha1"
@@ -75,17 +75,17 @@ def _json(path: Path, code: str) -> tuple[dict[str, Any], bytes]:
     return value, data
 
 
-def _release_subject(released: Path, verification_time: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+def _release_subject(released: Path, verification_time: str) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], tuple[dict[str, Any], dict[str, Any]]]:
     record, _ = _json(released / "release.record.json", "RELEASE_RECORD_INVALID")
     if record.get("schemaVersion") != "harness.planeon.ai/released-bundle-record/v1alpha1" or record.get("state") != "RELEASED":
         _fail("RELEASE_RECORD_INVALID")
-    signed = verify_signed_release(released / "release", verification_time)
+    signed, approval, embedded = _read_verified_release(released / "release", verification_time)
     if record.get("releaseDigest") != signed["releaseDigest"]:
         _fail("RELEASE_RECORD_SUBJECT_MISMATCH")
     lock, _ = _json(released / "bundle/bundle.lock.json", "BUNDLE_LOCK_INVALID")
     if (released / "bundle/bundle.lock.json").read_bytes() != (released / "release/bundle.lock.json").read_bytes():
         _fail("RELEASE_BUNDLE_MISMATCH")
-    return record, signed, lock
+    return record, signed, lock, (approval, embedded)
 
 
 def _collect_tree(root: Path, prefix: str) -> dict[str, bytes]:
@@ -135,7 +135,7 @@ def export_archive(released: Path, evidence: Mapping[str, Path], destination: Pa
     if destination.exists() or destination.is_symlink():
         _fail("ARCHIVE_DESTINATION_EXISTS")
     parent = destination.parent.resolve(strict=True)
-    record, signed, lock = _release_subject(released, verification_time)
+    record, signed, lock, _ = _release_subject(released, verification_time)
     try:
         verify_layout(released / "bundle/oci")
         layout_digest = layout_tree_digest(released / "bundle/oci")
@@ -145,7 +145,7 @@ def export_archive(released: Path, evidence: Mapping[str, Path], destination: Pa
         _fail("RELEASE_LAYOUT_MISMATCH")
     files = _collect_tree(released, "payload")
     files.update(_validate_evidence_map(evidence, released))
-    if not files or len(files) > MAX_ENTRIES - 1 or sum(len(data) for data in files.values()) > MAX_TOTAL_BYTES:
+    if not files or len(files) > MAX_ENTRIES - 1:
         _fail("ARCHIVE_LIMIT_EXCEEDED")
     entries = [{"path": name, "role": "EVIDENCE" if name.startswith("evidence/") else "RELEASE_PAYLOAD", "sha256": _sha(data), "size": len(data)} for name, data in sorted(files.items())]
     manifest = {
@@ -157,7 +157,11 @@ def export_archive(released: Path, evidence: Mapping[str, Path], destination: Pa
         "schemaVersion": MANIFEST_SCHEMA,
         "verificationTime": verification_time,
     }
-    files["transfer-manifest.json"] = encode(manifest)
+    manifest_bytes = encode(manifest)
+    # The import counts every member against MAX_TOTAL_BYTES, the manifest included, so the export does too (issue 11).
+    if sum(len(data) for data in files.values()) + len(manifest_bytes) > MAX_TOTAL_BYTES:
+        _fail("ARCHIVE_LIMIT_EXCEEDED")
+    files["transfer-manifest.json"] = manifest_bytes
     descriptor, temporary_name = tempfile.mkstemp(prefix=".planeon-airgap-", suffix=".tar", dir=parent)
     os.close(descriptor)
     temporary = Path(temporary_name)
@@ -228,9 +232,11 @@ def _inspect_archive(archive_path: Path, expected_digest: str) -> tuple[tarfile.
     return archive, members
 
 
-def _verify_import(staging: Path, manifest: Mapping[str, Any], verification_time: str) -> dict[str, Any]:
+def _verify_import(staging: Path, manifest: Mapping[str, Any], verification_time: str, tenant_trust: Path) -> dict[str, Any]:
     released = staging / "payload"
-    record, signed, lock = _release_subject(released, verification_time)
+    record, signed, lock, (approval, embedded) = _release_subject(released, verification_time)
+    # The release's own keys prove only that it agrees with itself; the tenant's set decides whose keys count.
+    check_tenant_trust(signed, approval, embedded, tenant_trust, verification_time)
     if manifest.get("releaseDigest") != signed["releaseDigest"] or manifest.get("releaseRecordDigest") != _sha((released / "release.record.json").read_bytes()) or manifest.get("ociLayoutDigest") != lock["ociLayoutDigest"]:
         _fail("TRANSFER_SUBJECT_MISMATCH")
     oci_report = verify_layout(released / "bundle/oci")
@@ -261,7 +267,9 @@ def _verify_import(staging: Path, manifest: Mapping[str, Any], verification_time
     return {"ociBlobCount": oci_report["blobCount"], "releaseDigest": signed["releaseDigest"]}
 
 
-def import_archive(archive_path: Path, expected_digest: str, destination: Path, verification_time: str) -> dict[str, Any]:
+def import_archive(archive_path: Path, expected_digest: str, destination: Path, verification_time: str, *, tenant_trust: Path) -> dict[str, Any]:
+    """Import a transfer archive. ``tenant_trust`` is the tenant's own current trust-bundle.json (public-keys/
+    beside it), installed by the tenant's custodian; never a set taken from the release or its transfer."""
     if destination.exists() or destination.is_symlink():
         _fail("IMPORT_DESTINATION_EXISTS")
     parent = destination.parent.resolve(strict=True)
@@ -307,7 +315,7 @@ def import_archive(archive_path: Path, expected_digest: str, destination: Path, 
             target.parent.mkdir(parents=True, exist_ok=True, mode=0o755)
             with target.open("xb") as output:
                 output.write(data)
-        report = _verify_import(staging, manifest, verification_time)
+        report = _verify_import(staging, manifest, verification_time, tenant_trust)
         receipt_payload = {"archiveDigest": expected_digest, "ociLayoutDigest": manifest["ociLayoutDigest"], "releaseDigest": report["releaseDigest"], "schemaVersion": RECEIPT_SCHEMA, "state": "VERIFIED_IMPORT", "verificationTime": verification_time}
         receipt = {**receipt_payload, "receiptDigest": _sha(encode(receipt_payload))}
         (staging / "import.receipt.json").write_bytes(encode(receipt))

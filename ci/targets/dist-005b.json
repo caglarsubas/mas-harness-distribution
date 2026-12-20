@@ -1,0 +1,1 @@
+{"packetId":"DIST-005B","schemaVersion":"harness.planeon.ai/make-target-descriptor/v1alpha1","targets":[{"acceptedVariables":{},"argvTemplate":[["python3","-m","unittest","discover","-s","tests/revocation","-p","test_*.py"]],"name":"revocation-reach"}]}
