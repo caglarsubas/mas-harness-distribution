@@ -37,7 +37,7 @@ class ArchiveSecurityTests(unittest.TestCase):
             archive, digest = archive_with(root, members, format=format)
             destination = root / "imported"
             with self.assertRaisesRegex(AirgapError, code):
-                import_archive(archive, digest, destination, NOW)
+                import_archive(archive, digest, destination, NOW, tenant_trust=root / "tenant-trust/trust-bundle.json")
             self.assertFalse(destination.exists())
 
     def test_traversal_absolute_backslash_and_unicode_paths_are_rejected(self) -> None:

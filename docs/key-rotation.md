@@ -8,6 +8,7 @@ declared roles.
 
 Revocation is append-only in operational custody. A revocation effective at the
 verification instant overrides `ACTIVE`, `RETIRING`, and overlap state. A trust
-sequence must never be rolled back. Phase-0 tests use an explicit verification
-instant rather than the wall clock so expiry and revocation outcomes are
-reproducible.
+sequence must never be rolled back. In the tenant's own trust set, checked at
+import, verification and promotion, a revocation counts whatever its date.
+Phase-0 tests use an explicit verification instant rather than the wall clock
+so expiry and revocation outcomes are reproducible.

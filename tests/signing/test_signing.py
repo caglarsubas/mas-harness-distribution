@@ -16,7 +16,7 @@ class SigningTests(unittest.TestCase):
             root = Path(directory)
             fixture = prepare(root)
             destination = root / "signed"
-            result = sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], destination, NOW)
+            result = sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], destination, NOW, minimum_sequence=1)
             self.assertEqual(result["state"], "SIGNED")
             self.assertEqual(verify_signed_release(destination, NOW), result)
             self.assertEqual(len(list((destination / "components").glob("*.sigstore.json"))), 2)
@@ -27,7 +27,7 @@ class SigningTests(unittest.TestCase):
             root = Path(directory)
             fixture = prepare(root)
             destination = root / "signed"
-            sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], destination, NOW)
+            sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], destination, NOW, minimum_sequence=1)
             payload_path = next((destination / "components").glob("*.json"))
             payload = json.loads(payload_path.read_text())
             payload["platform"] = "linux/amd64"
@@ -41,7 +41,7 @@ class SigningTests(unittest.TestCase):
             fixture = prepare(root)
             destination = root / "signed"
             with self.assertRaisesRegex(SigningError, "COSIGN_OPERATION_FAILED"):
-                sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["approvalPrivate"], destination, NOW)
+                sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["approvalPrivate"], destination, NOW, minimum_sequence=1)
             self.assertFalse(destination.exists())
             self.assertEqual(list(root.glob(".planeon-signed-*")), [])
 
@@ -50,8 +50,9 @@ class SigningTests(unittest.TestCase):
             root = Path(directory)
             fixture = prepare(root)
             fixture["approvalBundle"].write_bytes(b"{}\n")
-            with self.assertRaisesRegex(SigningError, "COSIGN_OPERATION_FAILED"):
-                sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], root / "signed", NOW)
+            # The bundle format check refuses it before Cosign starts (DIST-005B).
+            with self.assertRaisesRegex(SigningError, "SIGNATURE_BUNDLE_FORMAT_INVALID"):
+                sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], root / "signed", NOW, minimum_sequence=1)
 
 
 if __name__ == "__main__":

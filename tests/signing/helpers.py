@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -67,6 +68,18 @@ def trust_key(key_id: str, public_key: Path, roles: list[str], state: str = "ACT
     }
 
 
+def tenant_set(folder: Path, trust: dict[str, object], public_keys: dict[str, Path]) -> Path:
+    """Install a tenant's own trust set as its custodian would: folder/trust-bundle.json, keys in public-keys/."""
+    folder.mkdir(parents=True)
+    path = folder / "trust-bundle.json"
+    write(path, trust)
+    for record in trust["keys"]:
+        target = folder / str(record["publicKeyFile"])
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(public_keys[str(record["keyId"])], target)
+    return path
+
+
 def fixture_bundle(root: Path) -> Path:
     bundle = root / "bundle"
     source = ROOT / "fixtures/oci-layout"
@@ -126,6 +139,7 @@ def prepare(root: Path) -> dict[str, object]:
         "releaseId": release_id,
         "releasePrivate": release_private,
         "releasePublic": release_public,
+        "tenantTrust": tenant_set(root / "tenant-trust", trust, {approval_id: approval_public, release_id: release_public}),
         "trust": trust,
         "trustPath": trust_path,
     }

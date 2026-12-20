@@ -74,10 +74,10 @@ def prepare_base(root: Path) -> dict[str, Any]:
     root.mkdir()
     fixture = prepare(root)
     signed = root / "signed"
-    record = sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], signed, NOW)
+    record = sign_candidate(fixture["bundle"], fixture["approvalPath"], fixture["approvalBundle"], fixture["trustPath"], fixture["publicKeys"], fixture["releaseId"], fixture["releasePrivate"], signed, NOW, minimum_sequence=1)
     releases = root / "releases"
     releases.mkdir()
-    promote(fixture["bundle"], signed, releases, NOW)
+    promote(fixture["bundle"], signed, releases, NOW, tenant_trust=fixture["tenantTrust"])
     released = releases / record["releaseDigest"].removeprefix("sha256:")
     evidence = evidence_map(root, released)
     archive = root / "transfer.tar"
@@ -223,7 +223,7 @@ def _sign(base: dict[str, Any], work: Path, bundle: Path, *, trust_path: Path | 
 
     approval_path, approval_bundle = approval or (base["approvalPath"], base["approvalBundle"])
     destination = work / "signed"
-    sign_candidate(bundle, approval_path, approval_bundle, trust_path or base["trustPath"], base["publicKeys"], base["releaseId"], base["releasePrivate"], destination, base["now"])
+    sign_candidate(bundle, approval_path, approval_bundle, trust_path or base["trustPath"], base["publicKeys"], base["releaseId"], base["releasePrivate"], destination, base["now"], minimum_sequence=1)
     return destination
 
 
@@ -244,7 +244,7 @@ def _import(base: dict[str, Any], work: Path, mutate: Callable[[dict[str, bytes]
         reseal(files)
     digest = write_archive(work / "hostile.tar", files)
     destination = work / "imported"
-    import_archive(work / "hostile.tar", base["archiveDigest"] if original_digest else digest, destination, base["now"])
+    import_archive(work / "hostile.tar", base["archiveDigest"] if original_digest else digest, destination, base["now"], tenant_trust=base["tenantTrust"])
     return destination
 
 
@@ -253,7 +253,7 @@ def _import_raw(base: dict[str, Any], work: Path, build: Callable[[Path], str]) 
 
     digest = build(work / "hostile.tar")
     destination = work / "imported"
-    import_archive(work / "hostile.tar", digest, destination, base["now"])
+    import_archive(work / "hostile.tar", digest, destination, base["now"], tenant_trust=base["tenantTrust"])
     return destination
 
 
@@ -319,7 +319,7 @@ def _promote_hostile(base: dict[str, Any], work: Path, mutate: Callable[[dict[st
     bundle = _hostile_bundle(base, work, mutate)
     releases = work / "releases"
     releases.mkdir()
-    promote(bundle, base["signed"], releases, base["now"])
+    promote(bundle, base["signed"], releases, base["now"], tenant_trust=base["tenantTrust"])
     return releases
 
 

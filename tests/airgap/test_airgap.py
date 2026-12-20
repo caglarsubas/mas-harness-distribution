@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from planeon_distribution import airgap
 from planeon_distribution.airgap import AirgapError, export_archive, import_archive
-from tests.airgap.helpers import evidence_map, released_fixture
+from planeon_distribution.canonical import decode
+from tests.airgap.helpers import evidence_map, large_release, released_fixture, tenant_trust
 from tests.signing.helpers import NOW
 
 
@@ -22,7 +26,7 @@ class AirgapRoundTripTests(unittest.TestCase):
             self.assertEqual(first_result, second_result)
             self.assertEqual(first.read_bytes(), second.read_bytes())
             imported = root / "import-zone"
-            receipt = import_archive(first, first_result["archiveDigest"], imported, NOW)
+            receipt = import_archive(first, first_result["archiveDigest"], imported, NOW, tenant_trust=tenant_trust(root))
             self.assertEqual(receipt["state"], "VERIFIED_IMPORT")
             self.assertTrue((imported / "payload/bundle/oci/index.json").is_file())
             self.assertTrue((imported / "evidence/license-policy.json").is_file())
@@ -36,7 +40,7 @@ class AirgapRoundTripTests(unittest.TestCase):
             export_archive(released, evidence_map(root, released), archive, NOW)
             destination = root / "imported"
             with self.assertRaisesRegex(AirgapError, "ARCHIVE_DIGEST_MISMATCH"):
-                import_archive(archive, "sha256:" + "0" * 64, destination, NOW)
+                import_archive(archive, "sha256:" + "0" * 64, destination, NOW, tenant_trust=tenant_trust(root))
             self.assertFalse(destination.exists())
 
     def test_missing_evidence_is_rejected_without_archive(self) -> None:
@@ -49,6 +53,57 @@ class AirgapRoundTripTests(unittest.TestCase):
             with self.assertRaisesRegex(AirgapError, "EVIDENCE_SET_INVALID"):
                 export_archive(released, evidence, destination, NOW)
             self.assertFalse(destination.exists())
+
+
+# Issue #11. A real release cannot reach 12 MiB (the OCI layout itself stops at 8 MiB), so these cases lower
+# MAX_TOTAL_BYTES for export and import alike, as one limit, between the payload with and without its manifest.
+LAYER_BYTES = 256 * 1024
+
+
+def _manifest_of(archive: Path) -> tuple[int, int]:
+    """(sum of the payload and evidence entries, length of transfer-manifest.json) of an exported archive."""
+    with tarfile.open(archive, "r:") as members:
+        data = members.extractfile("transfer-manifest.json").read()
+    return sum(entry["size"] for entry in decode(data)["entries"]), len(data)
+
+
+class ExportTotalTests(unittest.TestCase):
+    def test_payload_under_the_total_only_without_its_manifest_is_refused_at_export(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "first"
+            root.mkdir()
+            released, evidence, _ = large_release(root, 1, LAYER_BYTES)
+            measured = root / "measured.tar"
+            export_archive(released, evidence, measured, NOW)
+            files, manifest = _manifest_of(measured)
+            limit = files + manifest // 2
+            destination = root / "transfer.tar"
+            with mock.patch.object(airgap, "MAX_TOTAL_BYTES", limit):
+                self.assertLessEqual(files, airgap.MAX_TOTAL_BYTES)
+                with self.assertRaisesRegex(AirgapError, "ARCHIVE_LIMIT_EXCEEDED"):
+                    export_archive(released, evidence, destination, NOW)
+            self.assertFalse(destination.exists())
+            self.assertEqual([path.name for path in root.iterdir() if path.name.startswith(".planeon-")], [])
+
+    def test_the_same_payload_one_manifest_smaller_exports_and_imports(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "first"
+            first.mkdir()
+            released, evidence, _ = large_release(first, 1, LAYER_BYTES)
+            measured = first / "measured.tar"
+            export_archive(released, evidence, measured, NOW)
+            files, manifest = _manifest_of(measured)
+            limit = files + manifest // 2
+            second = Path(directory) / "second"
+            second.mkdir()
+            smaller, smaller_evidence, tenant = large_release(second, 1, LAYER_BYTES - manifest)
+            archive = second / "transfer.tar"
+            with mock.patch.object(airgap, "MAX_TOTAL_BYTES", limit):
+                exported = export_archive(smaller, smaller_evidence, archive, NOW)
+                smaller_files, smaller_manifest = _manifest_of(archive)
+                self.assertLessEqual(smaller_files + smaller_manifest, airgap.MAX_TOTAL_BYTES)
+                receipt = import_archive(archive, exported["archiveDigest"], second / "imported", NOW, tenant_trust=tenant)
+            self.assertEqual(receipt["state"], "VERIFIED_IMPORT")
 
 
 if __name__ == "__main__":
