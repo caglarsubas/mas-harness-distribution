@@ -1,0 +1,344 @@
+{
+  "schema": "harness.dist-closure-declaration/v1",
+  "packet": {
+    "id": "DIST-CLOSURE-001",
+    "sha256": "fee2af7f16281a0f5e9d59c26f02cb7620239412f89b81d6e7fd336f53387ee5",
+    "publishedIn": "harness-onion task-packets/DIST-CLOSURE-001.yaml at 7b94d182c0d7297285bb4e49e890deae8041d840 (slot 311, MET-029)"
+  },
+  "base": "948783b92007dac6cf46cd22a10970c78ab2557a",
+  "holds": "expectations, never results; committed before the verify; the results are the verifier's run at the head and the receipt filed beside the merge record, outside this tree",
+  "matrix": {
+    "path": "harness-onion architecture/release-evidence.json",
+    "commit": "0f8fb6f9a85435a5a542ef17ce91892b81569ad2",
+    "blob": "96d62c83acb95201a43f6ebf7529d4cc3ffdf5e2",
+    "note": "rows are named by reference and for information only, per packet and not per command: a target names the rows of the packets that list it, with two exceptions. minimal-selectivity-proof has two packets and names the rows per handler as well; zero-bill, which all seven packets list, names none, because it scans the tree and checks no artifact, so the packets' rows are read from closedPackets. DIST-001 and DIST-FIX-001 have no row; every state stays in the matrix, none is restated or written here, and no cell is claimed QUALIFIED"
+  },
+  "attribution": {
+    "handlers": "each handler is named by its owner's descriptor at the base; the dispatcher runs one rule per owner and prints make-handler packet=<owner> argv=<argv> before each command",
+    "testOutput": "tests/bootstrap/test_dispatch.py prints make-handler lines for a made-up packet TEST-001; they are test output, not handler calls",
+    "tests": "tests are listed for the handlers of the seven packets only; the five commands that are no result of the seven name none, though they run tests",
+    "cases": "cases is the number of test functions in the file at the base and casesAtOrigin the number in the commit that merged the packet that added it; both are counted from the files, not from a run",
+    "later": "added and edited name the test functions a later packet added or edited; shared names the functions and helper files under tests/ it changed that the test file uses or imports; product and ci code changed by later packets, which many of these tests call, is not listed, so an empty list says nothing about that code; a pass at the head is a pass of the tests as they are at the head, never of a packet's original tests"
+  },
+  "counts": {"commands": 23, "closedPackets": 7, "closedTargets": 18, "closedHandlerCalls": 19, "handlerCalls": 25},
+  "closedPackets": [
+    {
+      "id": "DIST-001", "pr": 1, "merge": "03eac03a93560e54299c0f2e3eceef7339ecacc3",
+      "targets": ["fixture-verify", "zero-bill"],
+      "rows": [], "note": "bootstrap checks on a fixture OCI layout; supporting, it evidences no row of its own"
+    },
+    {
+      "id": "DIST-FIX-001", "pr": 2, "merge": "f63983413de405d3fb72794cb135fe04fdcb01cc",
+      "targets": ["dist-fix-regression", "zero-bill"],
+      "rows": [], "note": "dispatch hardening; supporting, it evidences no row of its own"
+    },
+    {
+      "id": "DIST-OCI-001", "pr": 3, "merge": "67ce20e3a1d6436839537cfd04774029cded6f8c",
+      "targets": ["resolve-fixtures", "build-fixture", "minimal-selectivity-proof", "zero-bill"],
+      "rows": ["distribution.bundle-lock"]
+    },
+    {
+      "id": "DIST-002", "pr": 4, "merge": "f11fc4ad070545bd762970f22fb1177484a4b90f",
+      "targets": ["supply-chain-fixtures", "sbom-check", "vulnerability-offline", "model-custody-check", "zero-bill"],
+      "rows": ["distribution.sbom-licence", "distribution.vulnerability-custody"]
+    },
+    {
+      "id": "DIST-003", "pr": 5, "merge": "c44136bbfa6c87d93c68c70c92fd97a6da8d9124",
+      "targets": ["signing-fixtures", "rotation-test", "promotion-contract", "zero-bill"],
+      "rows": ["distribution.bundle", "distribution.signatures-trust"]
+    },
+    {
+      "id": "DIST-AIR-001", "pr": 6, "merge": "90d6f720902eae355bd93840600eaa32d8c86fce",
+      "targets": ["airgap-export-import", "relocation-proof", "archive-security", "zero-bill"],
+      "rows": ["distribution.airgap-archive"], "note": "the row is of enterprise scope; the packet's commands count as the others' do"
+    },
+    {
+      "id": "DIST-004", "pr": 7, "merge": "6ef7273f0674c3d39f2bd5becf084a4fd16c590c",
+      "targets": ["helm-render-matrix", "minimal-selectivity-proof", "helm-security", "zero-bill"],
+      "rows": ["distribution.helm-profile"]
+    }
+  ],
+  "descriptors": {
+    "DIST-001": {"path": "ci/targets/dist-001.json", "blob": "067a2f701f985faa4c5bb5c60f9dfb1822a5b3d3"},
+    "DIST-FIX-001": {"path": "ci/targets/dist-fix-001.json", "blob": "a2a26be8cfb13a1ba856ea624df704a0883c9796"},
+    "DIST-OCI-001": {"path": "ci/targets/dist-oci-001.json", "blob": "5969f4d97946a45e79be4ef5e5f6a5c80d5edc31"},
+    "DIST-002": {"path": "ci/targets/dist-002.json", "blob": "6ebefc360670a80163a456c5ef40e6ee9af81b32"},
+    "DIST-003": {"path": "ci/targets/dist-003.json", "blob": "9a4249bf2450aafff6c67764f8e2db168aaf2fd3"},
+    "DIST-AIR-001": {"path": "ci/targets/dist-air-001.json", "blob": "3db0d1b0fd1783b6ef09c230c30d309497d907d1"},
+    "DIST-004": {"path": "ci/targets/dist-004.json", "blob": "29842b4407dbab1e37bd73923316d6c411f27c42"},
+    "DIST-TRANSPORT-001": {"path": "ci/targets/dist-transport-001.json", "blob": "c2585ad9c94785b8a30f9661fc142fea4b2e1af4"},
+    "DIST-TRANSPORT-002": {"path": "ci/targets/dist-transport-002.json", "blob": "6f5c876463fd8efa5abb808efad37657711a170c"},
+    "DIST-005A": {"path": "ci/targets/dist-005a.json", "blob": "44b244d22ebbc19ad4e5b5dc7824038fbb10030a"},
+    "DIST-005B": {"path": "ci/targets/dist-005b.json", "blob": "a8f37a234e1da1cc8f3280d72ad1adcc66d62c00"}
+  },
+  "testFiles": {
+    "tests/bootstrap/test_boundaries.py": {
+      "blob": "8a778aea906123fce4fb10170690c8de96b1a720", "owner": "DIST-001", "casesAtOrigin": 3, "cases": 3,
+      "later": [
+        {"by": "DIST-TRANSPORT-001", "added": [], "edited": ["test_zero_bill_scanner_accepts_repo_and_rejects_hosted_runner"], "shared": []}
+      ]
+    },
+    "tests/bootstrap/test_cli.py": {
+      "blob": "7092b7853b208ae55e0134e765dfa6c9dbc0f4f1", "owner": "DIST-001", "casesAtOrigin": 2, "cases": 2, "later": []
+    },
+    "tests/bootstrap/test_dispatch.py": {
+      "blob": "7009e670366ec249025a238f6c034a84f39eef1b", "owner": "DIST-001", "casesAtOrigin": 3, "cases": 6,
+      "later": [
+        {"by": "DIST-FIX-001", "added": ["test_make_fallback_reaches_only_the_closed_dispatcher"], "edited": [], "shared": []},
+        {
+          "by": "DIST-TRANSPORT-001",
+          "added": ["test_handler_pythonpath_is_exactly_repository_src", "test_dispatch_never_inherits_parent_pythonpath"],
+          "edited": ["test_valid_direct_argv_executes_without_shell"], "shared": []
+        }
+      ]
+    },
+    "tests/bootstrap/test_oci.py": {
+      "blob": "f6ff87920f9b96a4139992a1afa1b325649e45f9", "owner": "DIST-001", "casesAtOrigin": 5, "cases": 5, "later": []
+    },
+    "tests/resolve/test_helm.py": {
+      "blob": "78928d115121cd848d5969f1bc048f05ae16c54a", "owner": "DIST-OCI-001", "casesAtOrigin": 1, "cases": 1, "later": []
+    },
+    "tests/resolve/test_resolver.py": {
+      "blob": "6f63c762caff4fa9cbfb168abb8fe562b4879d28", "owner": "DIST-OCI-001", "casesAtOrigin": 5, "cases": 5, "later": []
+    },
+    "tests/build/test_build.py": {
+      "blob": "a24f9ed5b190f2a646728f6e159ed0961c7fbbd6", "owner": "DIST-OCI-001", "casesAtOrigin": 3, "cases": 3, "later": []
+    },
+    "tests/build/test_selectivity.py": {
+      "blob": "c21462c742f9f646051232ed9035b04eceea042d", "owner": "DIST-OCI-001", "casesAtOrigin": 1, "cases": 1, "later": []
+    },
+    "tests/supply-chain/test_model_custody.py": {
+      "blob": "3ae40a82eed5192f908ccbee8b32cf7ff80e9477", "owner": "DIST-002", "casesAtOrigin": 5, "cases": 5, "later": []
+    },
+    "tests/supply-chain/test_sbom.py": {
+      "blob": "eae600e17244197299a9264ce0c6182808e4a9c3", "owner": "DIST-002", "casesAtOrigin": 4, "cases": 4, "later": []
+    },
+    "tests/supply-chain/test_supply_chain.py": {
+      "blob": "1043c0f77840bcc1f815d61b589db0baed056174", "owner": "DIST-002", "casesAtOrigin": 3, "cases": 3, "later": []
+    },
+    "tests/supply-chain/test_vulnerabilities.py": {
+      "blob": "99179d8c186abf81918edd7d0257daa5e97a2a8f", "owner": "DIST-002", "casesAtOrigin": 5, "cases": 5, "later": []
+    },
+    "tests/signing/test_signing.py": {
+      "blob": "6a9ddc0fa0561036d54f6535cced700f8294f642", "owner": "DIST-003", "casesAtOrigin": 4, "cases": 4,
+      "later": [
+        {
+          "by": "DIST-005B", "added": [],
+          "edited": [
+            "test_component_and_root_signatures_verify_offline", "test_mutated_component_payload_is_rejected",
+            "test_wrong_release_private_key_fails_without_destination", "test_missing_or_forged_approval_is_rejected"
+          ],
+          "shared": ["tests/signing/helpers.py"]
+        }
+      ]
+    },
+    "tests/signing/test_rotation.py": {
+      "blob": "ddc43a7efd1cdac6ad87b900033e8c21086df838", "owner": "DIST-003", "casesAtOrigin": 4, "cases": 4,
+      "later": [{"by": "DIST-005B", "added": [], "edited": [], "shared": ["tests/signing/helpers.py"]}]
+    },
+    "tests/signing/test_promotion.py": {
+      "blob": "0ae76ca67dd7ae2c3ecc5a77fdce06ca04877685", "owner": "DIST-003", "casesAtOrigin": 3, "cases": 3,
+      "later": [
+        {
+          "by": "DIST-005B", "added": [],
+          "edited": [
+            "test_signed_candidate_promotes_once_under_release_digest", "test_mutated_bundle_is_not_promoted",
+            "test_injected_failure_cleans_private_candidate"
+          ],
+          "shared": ["signed_fixture", "tests/signing/helpers.py"]
+        }
+      ]
+    },
+    "tests/airgap/test_airgap.py": {
+      "blob": "3b69578c08fb20636dc0833ff531a18a77f6dcf0", "owner": "DIST-AIR-001", "casesAtOrigin": 3, "cases": 7,
+      "later": [
+        {
+          "by": "DIST-005B",
+          "added": [
+            "test_export_and_import_at_exactly_the_limit", "test_export_one_byte_over_is_refused_and_leaves_nothing",
+            "test_import_one_byte_over_is_refused_and_leaves_nothing", "test_boundary_cases_catch_off_by_one_guards"
+          ],
+          "edited": [
+            "test_two_zone_export_import_is_complete_and_deterministic",
+            "test_wrong_out_of_band_archive_digest_blocks_before_import"
+          ],
+          "shared": ["tests/airgap/helpers.py", "tests/signing/helpers.py"]
+        }
+      ]
+    },
+    "tests/airgap/test_relocation.py": {
+      "blob": "8559dae934108b946a4f9ac5bbe722eecc58bc80", "owner": "DIST-AIR-001", "casesAtOrigin": 2, "cases": 2,
+      "later": [
+        {
+          "by": "DIST-005B", "added": [], "edited": [],
+          "shared": ["imported_fixture", "tests/airgap/helpers.py", "tests/signing/helpers.py"]
+        }
+      ]
+    },
+    "tests/airgap/test_security.py": {
+      "blob": "7598aebb594c79615483abcf29220ff6c3a3e49e", "owner": "DIST-AIR-001", "casesAtOrigin": 5, "cases": 5,
+      "later": [{"by": "DIST-005B", "added": [], "edited": [], "shared": ["assert_refused", "tests/signing/helpers.py"]}]
+    },
+    "tests/helm/test_render.py": {
+      "blob": "e96a5ffb639b34a0541e76171c09d57bcaf2292c", "owner": "DIST-004", "casesAtOrigin": 2, "cases": 2, "later": []
+    },
+    "tests/helm/test_selectivity.py": {
+      "blob": "1e848fee4406ae5fddabfe74b6861691737a4b07", "owner": "DIST-004", "casesAtOrigin": 2, "cases": 2, "later": []
+    },
+    "tests/helm/test_security.py": {
+      "blob": "e8221a7975cecca68b62a4f57f8c352f31393d97", "owner": "DIST-004", "casesAtOrigin": 3, "cases": 3, "later": []
+    }
+  },
+  "targets": [
+    {
+      "target": "transport-bootstrap", "command": ["make", "transport-bootstrap"], "closedPackets": [],
+      "role": "install path, from DIST-TRANSPORT-001 and DIST-TRANSPORT-002; no result of the seven, although both handlers run two of DIST-001's test files (test_dispatch.py, test_boundaries.py)",
+      "handlers": [{"owner": "DIST-TRANSPORT-001"}, {"owner": "DIST-TRANSPORT-002"}],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "fixture-verify", "command": ["make", "fixture-verify"], "closedPackets": ["DIST-001"],
+      "handlers": [
+        {
+          "owner": "DIST-001",
+          "tests": [
+            "tests/bootstrap/test_boundaries.py", "tests/bootstrap/test_cli.py", "tests/bootstrap/test_dispatch.py",
+            "tests/bootstrap/test_oci.py"
+          ]
+        }
+      ],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "dist-fix-regression", "command": ["make", "dist-fix-regression"], "closedPackets": ["DIST-FIX-001"],
+      "handlers": [{"owner": "DIST-FIX-001", "tests": ["tests/bootstrap/test_dispatch.py"]}],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "resolve-fixtures", "command": ["make", "resolve-fixtures"], "closedPackets": ["DIST-OCI-001"],
+      "handlers": [{"owner": "DIST-OCI-001", "tests": ["tests/resolve/test_helm.py", "tests/resolve/test_resolver.py"]}],
+      "rows": ["distribution.bundle-lock"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "build-fixture", "command": ["make", "build-fixture"], "closedPackets": ["DIST-OCI-001"],
+      "handlers": [{"owner": "DIST-OCI-001", "tests": ["tests/build/test_build.py"]}],
+      "rows": ["distribution.bundle-lock"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "minimal-selectivity-proof", "command": ["make", "minimal-selectivity-proof"],
+      "closedPackets": ["DIST-OCI-001", "DIST-004"],
+      "handlers": [
+        {"owner": "DIST-004", "tests": ["tests/helm/test_selectivity.py"], "rows": ["distribution.helm-profile"]},
+        {
+          "owner": "DIST-OCI-001", "tests": ["tests/build/test_selectivity.py"],
+          "rows": ["distribution.bundle-lock"]
+        }
+      ],
+      "rows": ["distribution.bundle-lock", "distribution.helm-profile"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "supply-chain-fixtures", "command": ["make", "supply-chain-fixtures"], "closedPackets": ["DIST-002"],
+      "handlers": [
+        {
+          "owner": "DIST-002",
+          "tests": [
+            "tests/supply-chain/test_model_custody.py", "tests/supply-chain/test_sbom.py",
+            "tests/supply-chain/test_supply_chain.py", "tests/supply-chain/test_vulnerabilities.py"
+          ]
+        }
+      ],
+      "rows": ["distribution.sbom-licence", "distribution.vulnerability-custody"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "sbom-check", "command": ["make", "sbom-check"], "closedPackets": ["DIST-002"],
+      "handlers": [{"owner": "DIST-002", "tests": ["tests/supply-chain/test_sbom.py"]}],
+      "rows": ["distribution.sbom-licence", "distribution.vulnerability-custody"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "vulnerability-offline", "command": ["make", "vulnerability-offline"], "closedPackets": ["DIST-002"],
+      "handlers": [{"owner": "DIST-002", "tests": ["tests/supply-chain/test_vulnerabilities.py"]}],
+      "rows": ["distribution.sbom-licence", "distribution.vulnerability-custody"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "model-custody-check", "command": ["make", "model-custody-check"], "closedPackets": ["DIST-002"],
+      "handlers": [{"owner": "DIST-002", "tests": ["tests/supply-chain/test_model_custody.py"]}],
+      "rows": ["distribution.sbom-licence", "distribution.vulnerability-custody"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "signing-fixtures", "command": ["make", "signing-fixtures"], "closedPackets": ["DIST-003"],
+      "handlers": [{"owner": "DIST-003", "tests": ["tests/signing/test_signing.py"]}],
+      "rows": ["distribution.bundle", "distribution.signatures-trust"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "rotation-test", "command": ["make", "rotation-test"], "closedPackets": ["DIST-003"],
+      "handlers": [{"owner": "DIST-003", "tests": ["tests/signing/test_rotation.py"]}],
+      "rows": ["distribution.bundle", "distribution.signatures-trust"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "promotion-contract", "command": ["make", "promotion-contract"], "closedPackets": ["DIST-003"],
+      "handlers": [{"owner": "DIST-003", "tests": ["tests/signing/test_promotion.py"]}],
+      "rows": ["distribution.bundle", "distribution.signatures-trust"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "airgap-export-import", "command": ["make", "airgap-export-import"], "closedPackets": ["DIST-AIR-001"],
+      "handlers": [{"owner": "DIST-AIR-001", "tests": ["tests/airgap/test_airgap.py"]}],
+      "rows": ["distribution.airgap-archive"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "relocation-proof", "command": ["make", "relocation-proof"], "closedPackets": ["DIST-AIR-001"],
+      "handlers": [{"owner": "DIST-AIR-001", "tests": ["tests/airgap/test_relocation.py"]}],
+      "rows": ["distribution.airgap-archive"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "archive-security", "command": ["make", "archive-security"], "closedPackets": ["DIST-AIR-001"],
+      "handlers": [{"owner": "DIST-AIR-001", "tests": ["tests/airgap/test_security.py"]}],
+      "rows": ["distribution.airgap-archive"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "helm-render-matrix", "command": ["make", "helm-render-matrix"], "closedPackets": ["DIST-004"],
+      "handlers": [{"owner": "DIST-004", "tests": ["tests/helm/test_render.py"]}],
+      "rows": ["distribution.helm-profile"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "helm-security", "command": ["make", "helm-security"], "closedPackets": ["DIST-004"],
+      "handlers": [{"owner": "DIST-004", "tests": ["tests/helm/test_security.py"]}],
+      "rows": ["distribution.helm-profile"], "expectedStatus": "PASS"
+    },
+    {
+      "target": "build-reproducible", "command": ["make", "build-reproducible"], "closedPackets": [],
+      "role": "kept for the predecessor list, from DIST-005A; no result of the seven",
+      "handlers": [{"owner": "DIST-005A"}],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "supply-chain-security", "command": ["make", "supply-chain-security"], "closedPackets": [],
+      "role": "kept for the predecessor list, from DIST-005A; no result of the seven",
+      "handlers": [{"owner": "DIST-005A"}],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "airgap-runtime", "command": ["make", "airgap-runtime"], "closedPackets": [],
+      "role": "kept for the predecessor list, from DIST-005A; no result of the seven",
+      "handlers": [{"owner": "DIST-005A"}],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "revocation-reach", "command": ["make", "revocation-reach"], "closedPackets": [],
+      "role": "kept for the predecessor list, from DIST-005B; no result of the seven",
+      "handlers": [{"owner": "DIST-005B"}],
+      "rows": [], "expectedStatus": "PASS"
+    },
+    {
+      "target": "zero-bill", "command": ["make", "zero-bill"],
+      "closedPackets": ["DIST-001", "DIST-FIX-001", "DIST-OCI-001", "DIST-002", "DIST-003", "DIST-AIR-001", "DIST-004"],
+      "handlers": [
+        {
+          "owner": "DIST-001", "tests": [],
+          "script": {"path": "ci/zero_bill_scan.py", "laterChangedBy": ["DIST-TRANSPORT-001"]}
+        }
+      ],
+      "note": "one static scan of the tree by file type, without tests/ and the scanner itself; it runs once and counts for all seven packets",
+      "rows": [], "expectedStatus": "PASS"
+    }
+  ]
+}
